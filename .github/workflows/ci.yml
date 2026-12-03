@@ -1,6 +1,7 @@
-# pipeline de CI: a cada push/PR na main, roda os testes e valida o Terraform.
+# pipeline de CI/CD: a cada push/PR roda os testes e valida o Terraform;
+# num push na main, também constrói a imagem Docker e publica no GHCR (CD).
 
-name: CI
+name: CI/CD
 
 on:
   push:
@@ -57,3 +58,33 @@ jobs:
       - name: Validar
         run: terraform validate
         working-directory: ./infra
+
+  # entrega contínua: constrói a imagem Docker e publica no GHCR.
+  # só roda depois que os testes e a infra passam, e só num push na main.
+  cd:
+    name: Entrega Contínua (build e push da imagem)
+    needs: [testes, infra]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Login no GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e push da imagem
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ghcr.io/${{ github.repository }}:latest
