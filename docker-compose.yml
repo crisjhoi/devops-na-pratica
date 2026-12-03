@@ -1,0 +1,11 @@
+# sobe a API em container com um comando: docker compose up
+services:
+  api:
+    build: .
+    image: ghcr.io/crisjhoi/fase1-devops-na-pratica:latest
+    container_name: api-tarefas
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+    restart: unless-stopped
