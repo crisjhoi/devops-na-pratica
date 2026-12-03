@@ -1,12 +1,14 @@
-# Fase 1 — DevOps na Prática
+# DevOps na Prática — API de Tarefas
 
-Projeto da primeira fase da disciplina **DevOps na Prática**.
-A proposta aqui é montar a base de automação: um pipeline de Integração Contínua (CI)
-e os scripts de Infraestrutura como Código (IaC).
+Projeto da disciplina **DevOps na Prática**. A base é a automação do ciclo de vida
+de uma aplicação: **testes**, **Integração Contínua (CI)**, **Entrega Contínua (CD)**,
+**containers (Docker)** e **Infraestrutura como Código (Terraform)**.
 
-Pra ter algo concreto pra automatizar, eu construí uma **API de Tarefas** bem simples
-em Node.js. Ela não é o foco da disciplina — o foco é todo o processo de DevOps
-em volta dela (testes automáticos, pipeline e provisionamento da infra).
+A aplicação é uma **API de Tarefas** simples em Node.js — não é o foco da disciplina,
+serve de base pra todo o processo de DevOps em volta dela.
+
+- **Fase 1:** testes automatizados, pipeline de CI e IaC.
+- **Fase 2:** containerização com Docker, Entrega Contínua (build + publicação da imagem) e scripts de deploy.
 
 ---
 
@@ -14,7 +16,7 @@ em volta dela (testes automáticos, pipeline e provisionamento da infra).
 
 ```
 fase1-devops-na-pratica/
-├── .github/workflows/ci.yml   -> o pipeline de CI (GitHub Actions)
+├── .github/workflows/ci.yml   -> pipeline de CI/CD (GitHub Actions)
 ├── src/
 │   ├── app.js                 -> as rotas da API
 │   └── server.js              -> sobe a API numa porta
@@ -23,8 +25,12 @@ fase1-devops-na-pratica/
 ├── infra/
 │   ├── main.tf                -> a infra na AWS (máquina EC2 + firewall)
 │   ├── variables.tf           -> as configurações
-│   ├── outputs.tf             -> o que o Terraform me devolve no final
+│   ├── outputs.tf             -> o que o Terraform devolve no final
 │   └── scripts/user-data.sh   -> instala e sobe a API quando a máquina liga
+├── deploy/
+│   └── deploy.sh              -> baixa a imagem e sobe o container
+├── Dockerfile                 -> empacota a API num container
+├── docker-compose.yml         -> sobe a API em container com um comando
 ├── docs/
 │   └── documentacao-planejamento.md
 └── package.json
@@ -44,7 +50,7 @@ fase1-devops-na-pratica/
 | POST   | `/tarefas`      | Cria uma tarefa nova             |
 | DELETE | `/tarefas/:id`  | Apaga uma tarefa                 |
 
-Pra criar uma tarefa, mando um JSON assim:
+Pra criar uma tarefa, manda um JSON assim:
 
 ```json
 { "titulo": "Estudar" }
@@ -57,14 +63,24 @@ Pra criar uma tarefa, mando um JSON assim:
 Precisa ter o [Node.js](https://nodejs.org) instalado (versão 18 ou mais nova).
 
 ```bash
-# instala as dependências
 npm install
-
-# sobe a API (fica em http://localhost:3000)
 npm start
 ```
 
-Pra testar se está funcionando, abre no navegador: `http://localhost:3000/health`
+A API fica em `http://localhost:3000`. Pra checar: `http://localhost:3000/health`.
+
+---
+
+## Como rodar com Docker
+
+Precisa ter o [Docker](https://www.docker.com) instalado.
+
+```bash
+# constrói a imagem e sobe o container
+docker compose up --build
+```
+
+A API fica em `http://localhost:3000`, igual. Pra parar: `docker compose down`.
 
 ---
 
@@ -79,31 +95,43 @@ Os testes usam **Jest** + **Supertest** e cobrem todas as rotas da API
 
 ---
 
-## Integração Contínua (CI)
+## Integração e Entrega Contínua (CI/CD)
 
-Toda vez que der `push` ou abrir um Pull Request pra branch `main`, o
-**GitHub Actions** roda o pipeline automaticamente (olha o arquivo
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml)). Ele faz duas coisas:
+A cada `push` ou Pull Request na `main`, o **GitHub Actions** roda o pipeline
+([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) com três jobs:
 
-1. **Testes da aplicação** — instala o Node (nas versões 18 e 20), instala as
-   dependências e roda `npm test`.
+1. **Testes da aplicação** — instala o Node (18 e 20) e roda `npm test`.
 2. **Validar Terraform** — confere a formatação e valida os scripts de infra.
+3. **Entrega Contínua** — só roda depois que os dois passam, e só num push na `main`:
+   constrói a imagem Docker e publica no **GitHub Container Registry (GHCR)**.
 
-Se qualquer coisa falhar, o pipeline fica vermelho e já descubre na hora,
-antes de subir qualquer coisa pra produção.
+Se algo falhar, o pipeline fica vermelho e barra a entrega — nenhuma imagem é
+publicada a partir de um código quebrado.
+
+---
+
+## Deploy com containers
+
+A imagem publicada no GHCR fica em `ghcr.io/crisjhoi/fase1-devops-na-pratica:latest`.
+O script [`deploy/deploy.sh`](deploy/deploy.sh) baixa essa imagem e sobe o container:
+
+```bash
+bash deploy/deploy.sh
+```
+
+A ideia é que qualquer máquina com Docker (inclusive a EC2 da infra) rode a aplicação
+sem precisar instalar Node nem clonar o código — só baixa a imagem pronta e sobe.
 
 ---
 
 ## Infraestrutura como Código (Terraform)
 
-Os scripts da pasta `infra/` provisionam a infra na **AWS** (pensei no ambiente
-do AWS Academy). Em resumo, eles sobem uma máquina EC2 com um grupo de segurança
-(firewall) e, quando a máquina liga, ela mesma instala o Node e sobe a API.
+Os scripts da pasta `infra/` provisionam a infra na **AWS** (pensado pro AWS Academy).
+Em resumo, sobem uma máquina EC2 com um grupo de segurança (firewall) e, quando a
+máquina liga, ela mesma instala o Node e sobe a API.
 
 ```bash
 cd infra
-
-# copia o arquivo de exemplo e ajusta os valores
 cp terraform.tfvars.example terraform.tfvars
 
 terraform init      # prepara o terraform
